@@ -378,6 +378,7 @@ let shopReviews=get("ab_shop_reviews",{})||{};
 let notifications=Array.isArray(get(UK("ab_notifs"),[]))?get(UK("ab_notifs"),[]):[];
 let cat=0,wholesaleCat=0,view="all",mode="in",after=null;
 let currentPage=1, wholesaleCurrentPage=1, itemsPerPage=12;
+let medMode="r", medCat=0, medCurrentPage=1, _postMed=false;   // تب جداگانهٔ طبابت: r=پرچون، w=عمده
 let currentAppTab = "retail";
 
 let compareList = [];
@@ -448,12 +449,10 @@ document.getElementById("notif-bell-btn").onclick = () => {
 document.getElementById("close-notif-dlg").onclick = () => document.getElementById("notif-dlg").close();
 
 function populateModalCategorySelect(isWholesale) {
+  // آگهی طبی فقط از تب «طبابت» ثبت می‌شود و فقط دسته‌های طبی را می‌بیند؛ در پرچون/عمده دسته‌های طبی نیستند
   const selectEl = document.getElementById("f-c");
-  if(isWholesale) {
-    selectEl.innerHTML = wholesaleCats.map((x,i)=>(i>0&&i!==MED_W)?`<option value="${i}">${x[0]}</option>`:"").join("");
-  } else {
-    selectEl.innerHTML = cats.map((x,i)=>(i>0&&i!==MED_R)?`<option value="${i}">${x[0]}</option>`:"").join("");
-  }
+  const list = isWholesale ? wholesaleCats : cats, base = isWholesale ? MED_W : MED_R;
+  selectEl.innerHTML = list.map((x,i)=>(i>0 && i!==base && (_postMed ? i>base : i<base)) ? `<option value="${i}">${x[0]}</option>` : "").join("");
 }
 
 function buildMultiProvinceCheckboxes() {
@@ -510,10 +509,49 @@ function drawCats(){
   const btn=(x,i,cur,cls)=>`<button class="cat ${cls} ${i==cur?'on':''}" data-i="${i}" role="tab" aria-selected="${i==cur}"><i>${x[1]}</i>${x[0]}</button>`;
   document.getElementById("cats").innerHTML=cats.map((x,i)=>i<MED_R?btn(x,i,cat,""):"").join("");
   document.getElementById("wholesale-cats").innerHTML=wholesaleCats.map((x,i)=>i<MED_W?btn(x,i,wholesaleCat,"wholesale-cat"):"").join("");
-  const mr=document.getElementById("med-cats"), mw=document.getElementById("med-wholesale-cats");
-  if(mr) mr.innerHTML=cats.map((x,i)=>i>=MED_R?btn(x,i,cat,"med-cat"+(i===MED_R?" med-all":"")):"").join("");
-  if(mw) mw.innerHTML=wholesaleCats.map((x,i)=>i>=MED_W?btn(x,i,wholesaleCat,"med-cat"+(i===MED_W?" med-all":"")):"").join("");
-  document.querySelectorAll(".med-zone").forEach(z=>z.classList.toggle("active", z.id==="med-zone-r" ? cat>=MED_R : wholesaleCat>=MED_W));
+  { const mt=document.getElementById("med-tab-cats");
+    if(mt){ const w=medMode==="w", base=w?MED_W:MED_R, lst=w?wholesaleCats:cats, cur=medCat||base;
+      mt.innerHTML=lst.map((x,i)=>i>=base?btn([i===base?t(w?"medAllWholesale":"medAllRetail"):x[0],x[1]],i,cur,"med-cat"+(i===base?" med-all":"")):"").join(""); }
+    document.querySelectorAll("#med-mode button").forEach(b=>b.classList.toggle("on",b.dataset.mm===medMode)); }
+}
+
+// ===== تب جداگانهٔ «طبابت و صحت»: آگهی‌های طبی پرچون یا عمده =====
+function drawMedicalTab(allAds, city){
+  const host=document.getElementById("med-list"); if(!host) return;
+  const w=medMode==="w", base=w?MED_W:MED_R, lst=w?wholesaleCats:cats;
+  if(medCat && !(medCat>base && medCat<lst.length)) medCat=0;
+  const qv=(document.getElementById("q-med").value||"").trim(), qn=qv?normFa(qv):"";
+  const sv=document.getElementById("sort-med").value;
+  let r=allAds.filter(a=>{
+    if(!isMedAd(a) || !!a.isWholesale!==w) return false;
+    if(medCat && (w?a.wholesaleCat:a.c)!=medCat) return false;
+    if(city>=0){
+      if(w){ if(!(a.ci===city || (Array.isArray(a.provinces)&&a.provinces.includes(city)))) return false; }
+      else if(a.ci!=city) return false;
+    }
+    if(qn && !(a._hay || normFa((a.t||"")+" "+(a.d||"")+" "+(a.brand||"")+" "+(a.spec||""))).includes(qn)) return false;
+    if(view!=="admin" && view!=="mine" && view!=="shop" && (a.status||"approved")!=="approved") return false;
+    if(view==="mine" && a.owner!=me) return false;
+    if(view==="fav" && !favs.includes(a.id)) return false;
+    if(view==="shop" && (a.owner!=me || !a.isShop)) return false;
+    return true;
+  });
+  if(sv==="lo") r.sort(pcmp); else if(sv==="hi") r.sort((a,b)=>afn(b)-afn(a)); else r.sort((a,b)=>a.age-b.age);
+  const nm=medCat?(lst[medCat]?.[0]||""):t(w?"medAllWholesale":"medAllRetail");
+  document.getElementById("med-title").innerHTML=`${esc(nm)} <span>${nf(r.length)} ${esc(t("medCountAds"))}</span>`;
+  const tp=Math.ceil(r.length/itemsPerPage)||1; if(medCurrentPage>tp) medCurrentPage=tp;
+  _MORE.m.list=r;
+  const pg=r.slice(0,medCurrentPage*itemsPerPage);
+  host.innerHTML = pg.length ? feedWith(pg.map(renderCard),"m-feed") : `<div class="empty" style="text-align:center;grid-column:1/-1;">
+      <div style="font-size:56px;margin-bottom:8px;">⚕️</div>
+      <div style="font-weight:700;font-size:15px;margin-bottom:6px;color:var(--tx);">${esc(t("medEmptyTitle"))}</div>
+      <div class="mu" style="margin-bottom:14px;">${esc(t("medEmptySub"))}</div>
+      <button type="button" class="capsule-btn primary" style="background:var(--med);margin:0 auto;" onclick="document.getElementById('header-post-btn').click()">${esc(t("postMed"))}</button>
+    </div>`;
+  renderMorePager("m");
+  const medAll=allAds.filter(isMedAd);
+  document.getElementById("med-stats").innerHTML=[[medAll.length,t("medCountAds")],[(cats.length-MED_R-1)+(wholesaleCats.length-MED_W-1),t("medCountCats")],[34,t("statProv")]]
+    .map(x=>`<div><b>${nf(x[0])}</b><span>${x[1]}</span></div>`).join("");
 }
 
 window.openTextPrompt = function(title, defaultValue = "") {
@@ -1105,7 +1143,7 @@ function applyViewMode(){
   const m=getViewMode();
   // در پنل مدیریت دکمه‌های تایید/رد داخل کارت‌اند؛ همیشه حالت کارت
   const eff=(typeof view!=="undefined"&&view==="admin")?"grid":m;
-  document.querySelectorAll("#list,#wholesale-list").forEach(el=>{ el.dataset.vm=eff; });
+  document.querySelectorAll("#list,#wholesale-list,#med-list").forEach(el=>{ el.dataset.vm=eff; });
   document.querySelectorAll(".vm-toggle button").forEach(b=>b.classList.toggle("on",b.dataset.vm===m));
 }
 document.addEventListener("click",e=>{
@@ -1116,8 +1154,14 @@ document.addEventListener("click",e=>{
 // ===== بارگذاری تدریجی فهرست‌ها (صفحهٔ فعلی + بعدی) — خرده‌فروشی 'r' و عمده 'w' =====
 const _MORE={
   r:{list:null,obs:null,busy:false,pager:"pagination",host:"list",get page(){return currentPage},set page(v){currentPage=v}},
-  w:{list:null,obs:null,busy:false,pager:"wholesale-pagination",host:"wholesale-list",get page(){return wholesaleCurrentPage},set page(v){wholesaleCurrentPage=v}}
+  w:{list:null,obs:null,busy:false,pager:"wholesale-pagination",host:"wholesale-list",get page(){return wholesaleCurrentPage},set page(v){wholesaleCurrentPage=v}},
+  m:{list:null,obs:null,busy:false,pager:"med-pagination",host:"med-list",get page(){return medCurrentPage},set page(v){medCurrentPage=v}}
 };
+// کارت‌ها + یک بیلبورد وسط فهرست (بعد از کارت ششم)
+function feedWith(cards,slot){
+  if(window.AB_BB && cards.length>=4) cards.splice(Math.min(6,cards.length),0,AB_BB.feed(slot));
+  return cards.join("");
+}
 function renderMorePager(k){
   k=k||"r"; const m=_MORE[k], el=document.getElementById(m.pager); if(!el) return;
   if(m.obs){ m.obs.disconnect(); m.obs=null; }
@@ -1164,6 +1208,7 @@ function draw(){
   const qNorm = q ? normFa(q) : "";
 
   let r = retailAds.filter(a=>{
+    if(view==="all" && isMedAd(a)) return false;   // طبابت فقط در تب خودش
     if(cat===MED_R){ if(!(a.c>MED_R)) return false; } else if(cat && a.c != cat) return false;
     if(city >= 0 && a.ci != city) return false;
     if(q && !(a._hay || normFa((a.t||"")+" "+(a.d||"")+" "+(a.brand||"")+" "+(a.spec||""))).includes(qNorm)) return false;
@@ -1313,7 +1358,7 @@ function draw(){
   const paginatedItems = r.slice(0, currentPage * itemsPerPage);
 
   if (paginatedItems.length) {
-    document.getElementById("list").innerHTML = paginatedItems.map(renderCard).join("");
+    document.getElementById("list").innerHTML = feedWith(paginatedItems.map(renderCard),"r-feed");
   } else if (view === "all") {
     const suggestions = [];
     const q = document.getElementById("q").value.trim();
@@ -1370,6 +1415,7 @@ function draw(){
   const sortWholesale = document.getElementById("sort-wholesale").value;
   
   let filteredWholesale = wholesaleAds.filter(a => {
+    if(view==="all" && isMedAd(a)) return false;   // طبابت فقط در تب خودش
     if(wholesaleCat===MED_W){ if(!(a.wholesaleCat>MED_W)) return false; } else if(wholesaleCat && a.wholesaleCat != wholesaleCat) return false;
     if(city >= 0) {
       const matchSingle = (a.ci === city);
@@ -1416,7 +1462,7 @@ function draw(){
   const wPaginated = filteredWholesale.slice(0, wholesaleCurrentPage * itemsPerPage);
 
   if (wPaginated.length) {
-    document.getElementById("wholesale-list").innerHTML = wPaginated.map(renderCard).join("");
+    document.getElementById("wholesale-list").innerHTML = feedWith(wPaginated.map(renderCard),"w-feed");
   } else {
     document.getElementById("wholesale-list").innerHTML = `<div class="empty" style="text-align:center;">
       <div style="font-size:56px;margin-bottom:8px;">📦</div>
@@ -1428,8 +1474,9 @@ function draw(){
 
   renderMorePager('w');
 
-  document.getElementById("wholesale-stats").innerHTML = [[wholesaleAds.length, currentLang==='ps'?'عمده اعلانونه':'آگهی عمده'],[34, currentLang==='ps'?'سوداګریز ولایتونه':'ولایت تجاری'],[wholesaleCats.length-1, currentLang==='ps'?'عمده کټګورۍ':'دسته‌بندی عمده']].map(x=>`<div><b>${nf(x[0])}</b><span>${x[1]}</span></div>`).join("");
+  document.getElementById("wholesale-stats").innerHTML = [[wholesaleAds.length, currentLang==='ps'?'عمده اعلانونه':'آگهی عمده'],[34, currentLang==='ps'?'سوداګریز ولایتونه':'ولایت تجاری'],[(MED?MED_W:wholesaleCats.length)-1, currentLang==='ps'?'عمده کټګورۍ':'دسته‌بندی عمده']].map(x=>`<div><b>${nf(x[0])}</b><span>${x[1]}</span></div>`).join("");
 
+  drawMedicalTab(allAds, city);
   drawCats();extras();document.getElementById("acc").textContent=(me&&users[me])?users[me].name:"ورود / ثبت‌نام";
   updateCompareBar();
   updateNotifBadge();
@@ -1447,38 +1494,35 @@ document.getElementById("wholesale-cats").onclick = e => {
   const b = e.target.closest(".cat");
   if(b) { wholesaleCat = +b.dataset.i; wholesaleCurrentPage = 1; draw(); }
 };
-// نوار جداگانهٔ «طبابت و صحت» در هر دو تب
-{ const mw=document.getElementById("med-wholesale-cats"), mr=document.getElementById("med-cats");
-  if(mw) mw.onclick = e => { const b=e.target.closest(".cat"); if(!b) return; const i=+b.dataset.i; wholesaleCat = (wholesaleCat===i&&i!==MED_W) ? MED_W : i; wholesaleCurrentPage = 1; draw(); };
-  if(mr) mr.onclick = e => { const b=e.target.closest(".cat"); if(!b) return; const i=+b.dataset.i; cat = (cat===i&&i!==MED_R) ? MED_R : i; view="all"; currentPage = 1; draw(); document.getElementById("listing").scrollIntoView({behavior:"smooth"}); };
-  document.querySelectorAll("[data-med-clear]").forEach(x=>x.onclick=()=>{ if(x.dataset.medClear==="w"){ wholesaleCat=0; wholesaleCurrentPage=1; } else { cat=0; currentPage=1; } draw(); });
+// تب جداگانهٔ «طبابت و صحت»
+{ const mc=document.getElementById("med-tab-cats");
+  if(mc) mc.onclick=e=>{ const b=e.target.closest(".cat"); if(!b) return; const i=+b.dataset.i, base=medMode==="w"?MED_W:MED_R; medCat=(i===base||medCat===i)?0:i; medCurrentPage=1; draw(); };
+  document.querySelectorAll("#med-mode button").forEach(b=>b.onclick=()=>{ if(medMode===b.dataset.mm) return; medMode=b.dataset.mm; medCat=0; medCurrentPage=1; draw(); });
+  document.getElementById("q-med").addEventListener("input", debounce(()=>{ medCurrentPage=1; draw(); },300));
+  document.getElementById("sort-med").addEventListener("change",()=>{ medCurrentPage=1; draw(); });
+  document.getElementById("search-med-btn").onclick=()=>{ recordSearch(document.getElementById("q-med").value.trim()); medCurrentPage=1; draw(); };
 }
 
+function switchAppTab(target){
+  if(!["retail","wholesale","medical"].includes(target)) target="retail";
+  if(document.getElementById("add").open) closeAdForm();
+  currentAppTab=target;
+  if(target==="medical" && view==="admin"){ view="all"; adminTab="all"; }
+  document.querySelectorAll(".bnav-item").forEach(b=>b.classList.toggle("active", b.dataset.target===target));
+  document.getElementById("view-retail").style.display = target==="retail" ? "block" : "none";
+  document.getElementById("view-wholesale").style.display = target==="wholesale" ? "block" : "none";
+  document.getElementById("view-medical").style.display = target==="medical" ? "block" : "none";
+  const postBtn=document.getElementById("header-post-btn");
+  postBtn.textContent = target==="retail" ? "+ ثبت پرچون" : target==="wholesale" ? "+ ثبت عمده" : "+ ثبت طبابت";
+  postBtn.style.background = target==="retail" ? "var(--ac)" : target==="wholesale" ? "#1b3b6f" : "var(--med)";
+  window.scrollTo({top: 0, behavior: 'smooth'});
+  if (typeof window.__applyLang === "function") window.__applyLang();
+  draw();
+}
 document.querySelectorAll(".bnav-item").forEach(btn => {
   btn.onclick = () => {
     if (currentAppTab === btn.dataset.target) return;
-    const doSwitch = () => {
-      if(document.getElementById("add").open) closeAdForm();
-      document.querySelectorAll(".bnav-item").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      currentAppTab = btn.dataset.target;
-      const postBtn = document.getElementById("header-post-btn");
-      if(currentAppTab === "retail") {
-        document.getElementById("view-retail").style.display = "block";
-        document.getElementById("view-wholesale").style.display = "none";
-        postBtn.textContent = "+ ثبت پرچون";
-        postBtn.style.background = "var(--ac)";
-      } else {
-        document.getElementById("view-retail").style.display = "none";
-        document.getElementById("view-wholesale").style.display = "block";
-        postBtn.textContent = "+ ثبت عمده";
-        postBtn.style.background = "#1b3b6f";
-      }
-      window.scrollTo({top: 0, behavior: 'smooth'});
-      if (typeof window.__applyLang === "function") window.__applyLang();
-      draw();
-    };
-
+    const doSwitch = () => switchAppTab(btn.dataset.target);
     if (document.startViewTransition &&
         !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       document.startViewTransition(doSwitch);
@@ -2259,6 +2303,7 @@ document.getElementById("acc").onclick=()=>{
 
   const adminBtn = document.getElementById("admin-btn");
   adminBtn.hidden = !adminFlag;
+  { const bbb=document.getElementById("bb-admin-btn"); if(bbb) bbb.hidden=!adminFlag; }
   if(adminFlag) {
       adminBtn.innerHTML = (view === 'admin')
       ? '<svg class="icon icon-sm"><use href="#i-x"></use></svg> خروج از پنل مدیریت'
@@ -2272,6 +2317,7 @@ document.getElementById("me").onclick = async e => {
   if(e.target==document.getElementById("me"))return document.getElementById("me").close();
   const b=e.target.closest("button");if(!b)return;
   if(!b.dataset.v) return;
+  if(b.dataset.v=="bb"){ document.getElementById("me").close(); if(window.AB_BB) AB_BB.openManager(); return; }
   if(b.dataset.v=="edit-profile"){
     const newName = await openTextPrompt("نام جدید خود را وارد کنید:", users[me]?.name || "");
     if (!newName || newName.length < 2) return;
@@ -2305,7 +2351,7 @@ document.getElementById("me").onclick = async e => {
     } catch(e) {}
     S.removeItem("ab_ad_draft_" + me);
     S.removeItem("ab_ad_draft_anon");
-    me = null; myId = null; adminFlag = false;
+    me = null; myId = null; adminFlag = false; if(window.AB_BB) AB_BB.onAuth();
     mine = []; put("ab_ads", mine);
     compareList = []; updateCompareBar();
     put("ab_sess", null);
@@ -2315,6 +2361,7 @@ document.getElementById("me").onclick = async e => {
   }
   else if(b.dataset.v=="admin"){
     if(!adminFlag){ toast("دسترسی مجاز نیست."); return; }
+    if(currentAppTab === "medical") switchAppTab("retail");
     if(view === 'admin') {
       view = 'all'; 
       adminTab = 'all';
@@ -2448,10 +2495,9 @@ function buildCategoryTiles(){
   const cur=String(document.getElementById("f-c").value);
   const list=wholesale?wholesaleCats:cats, m0=wholesale?MED_W:MED_R;
   const tile=(x,i,cls)=>`<button type="button" class="step-cat-tile${cls}${String(i)===cur?" on":""}" data-val="${i}"><span class="tile-icon">${x[1]}</span><span>${esc(x[0])}</span></button>`;
-  const gen=list.map((x,i)=>(i>0&&i<m0)?tile(x,i,""):"").join(""), med=list.map((x,i)=>i>m0?tile(x,i," med"):"").join("");
-  box.innerHTML=med
-    ? `<div class="step-cat-group">${esc(t('medGeneral'))}</div>${gen}<div class="step-cat-group med">⚕️ ${esc(t(wholesale?'medWholesaleGroup':'medGroup'))}</div>${med}`
-    : gen;
+  box.innerHTML=_postMed
+    ? `<div class="step-cat-group med">⚕️ ${esc(t(wholesale?'medWholesaleGroup':'medGroup'))}</div>${list.map((x,i)=>i>m0?tile(x,i," med"):"").join("")}`
+    : list.map((x,i)=>(i>0&&i<m0)?tile(x,i,""):"").join("");
   box.onclick=e=>{
     const b=e.target.closest(".step-cat-tile"); if(!b) return;
     box.querySelectorAll(".step-cat-tile").forEach(x=>x.classList.remove("on")); b.classList.add("on");
@@ -2477,12 +2523,12 @@ function validateInner(n){
   return true;
 }
 document.getElementById("header-post-btn").onclick = () => need(()=>{
-  const isWholesaleMode = (currentAppTab === "wholesale");
-  document.getElementById("modal-title-text").innerHTML = isWholesaleMode
-  ? `<svg class="icon icon-sm"><use href="#i-edit"></use></svg> ${t('postWholesale')}`
-  : `<svg class="icon icon-sm"><use href="#i-edit"></use></svg> ${t('postRetail')}`;
+  _postMed = (currentAppTab === "medical");
+  const isWholesaleMode = (currentAppTab === "wholesale") || (_postMed && medMode === "w");
+  document.getElementById("modal-title-text").innerHTML = `<svg class="icon icon-sm"><use href="#i-edit"></use></svg> ` +
+    (_postMed ? t(isWholesaleMode ? 'medPostTitleW' : 'medPostTitle') : isWholesaleMode ? t('postWholesale') : t('postRetail'));
   setTimeout(() => { const t = document.getElementById("f-t"); if(t) t.focus(); }, 200);
-  document.getElementById("modal-header-bg").style.background = isWholesaleMode ? "linear-gradient(135deg, #1b3b6f, #152c48)" : "linear-gradient(135deg, var(--ac), var(--ac2))";
+  document.getElementById("modal-header-bg").style.background = _postMed ? "linear-gradient(135deg, var(--med), var(--med2))" : isWholesaleMode ? "linear-gradient(135deg, #1b3b6f, #152c48)" : "linear-gradient(135deg, var(--ac), var(--ac2))";
   document.getElementById("edit-ad-id").value = "";
   
   document.getElementById("f-ph").value = /^07\d{8}$/.test(me)?me:(get("ab_last_ph_"+me,"")||"");
@@ -2544,8 +2590,10 @@ document.getElementById("header-post-btn").onclick = () => need(()=>{
   }
   
   populateModalCategorySelect(isWholesaleMode);
-  { const fc = document.getElementById("f-c"); const want = loadedDraft && loadedDraft.c ? String(loadedDraft.c) : "1";
-    fc.value = [...fc.options].some(o=>o.value===want) ? want : "1"; }
+  { const fc = document.getElementById("f-c");
+    const dflt = _postMed ? String(medCat || (isWholesaleMode ? MED_W : MED_R) + 1) : "1";
+    const want = loadedDraft && loadedDraft.c ? String(loadedDraft.c) : dflt;
+    fc.value = [...fc.options].some(o=>o.value===want) ? want : (fc.options[0] ? fc.options[0].value : dflt); }
 
   combinedImagesList = []; imgEpoch++;
   updatePreviewGrid();
@@ -2578,6 +2626,7 @@ document.getElementById("cancel-top").onclick=closeAdForm;
 
 function openEditModal(ad) {
   const isWholesaleMode = ad.isWholesale;
+  _postMed = isMedAd(ad);
   document.getElementById("modal-title-text").innerHTML = isWholesaleMode
   ? '<svg class="icon icon-sm"><use href="#i-edit"></use></svg> ویرایش آگهی عمده‌فروشی'
   : '<svg class="icon icon-sm"><use href="#i-edit"></use></svg> ویرایش آگهی پرچون';
@@ -2916,9 +2965,9 @@ function extras(){
     sec.style.display = "block";
     rail.innerHTML = ads.map(card).join("");
   })();
-  const A=all().filter(a => !a.isWholesale);
+  const A=all().filter(a => !a.isWholesale && !isMedAd(a));
   document.getElementById("stats").style.display = A.length>=20 ? "flex" : "none";
-  document.getElementById("stats").innerHTML=[[A.length,t('statAds')],[provinceCoords.length,t('statProv')],[cats.length-1-(MED?1:0),t('statCats')]].map(x=>`<div><b data-count="${x[0]}">${nf(x[0])}</b><span>${x[1]}</span></div>`).join("");
+  document.getElementById("stats").innerHTML=[[A.length,t('statAds')],[provinceCoords.length,t('statProv')],[(MED?MED_R:cats.length)-1,t('statCats')]].map(x=>`<div><b data-count="${x[0]}">${nf(x[0])}</b><span>${x[1]}</span></div>`).join("");
   if(!window._statsAnimated && A.length){ window._statsAnimated=true; document.querySelectorAll("#stats b[data-count]").forEach(b=>animateNumber(b,+b.dataset.count)); }
   { const U=A.filter(isUrgent).sort((a,b)=>a.age-b.age), more=U.length-URGENT_RAIL_MAX;
     document.getElementById("feat").innerHTML=U.slice(0,URGENT_RAIL_MAX).map(card).join("")
@@ -2926,16 +2975,11 @@ function extras(){
       ||'<div class="mu">فعلاً آگهی ویژه‌ای نیست.</div>';
     const ub=document.getElementById("urg-all"); if(ub){ ub.style.display=more>0?"":"none"; ub.textContent=t('urgAll')+" ("+nf(U.length)+") ›"; } }
   document.getElementById("tiles").innerHTML=cats.slice(1,13).map((x,i)=>`<button class="tag tile" style="--l:${92-(i%4)*2.5}%;--ld:${16+(i%4)*2}%" data-i="${i+1}"><span>${x[1]}</span>${x[0]}</button>`).join("");
-  { const mt=document.getElementById("med-tiles");
-    if(mt){ const mc={}; A.forEach(a=>{ if(a.c>MED_R) mc[a.c]=(mc[a.c]||0)+1; });
-      mt.innerHTML=cats.map((x,i)=>i>MED_R?`<button class="tag tile med-tile" data-i="${i}"><span>${x[1]}</span>${x[0]}${mc[i]?`<small>${nf(mc[i])}</small>`:""}</button>`:"").join(""); } }
   const cc={};A.forEach(a=>cc[a.ci]=(cc[a.ci]||0)+1);
   document.getElementById("tc").innerHTML=Object.entries(cc).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([i,n])=>`<button class="ccity" data-i="${i}">${cities[i]}<span>${nf(n)}</span></button>`).join("")
 }
 const go=()=>document.getElementById("listing").scrollIntoView({behavior:"smooth"});
 document.getElementById("tiles").onclick=e=>{const b=e.target.closest(".tile");if(b){cat=+b.dataset.i;view="all";currentPage=1;draw();go()}};
-{ const mt=document.getElementById("med-tiles"); if(mt) mt.onclick=e=>{const b=e.target.closest(".tile");if(b){cat=+b.dataset.i;view="all";currentPage=1;draw();go()}};
-  const ma=document.getElementById("med-all-btn"); if(ma) ma.onclick=()=>{cat=MED_R;view="all";currentPage=1;draw();go()}; }
 document.getElementById("tc").onclick=e=>{const b=e.target.closest(".ccity");if(b){document.getElementById("header-city-select").value=+b.dataset.i;currentPage=1;draw();go()}};
 
 document.getElementById("dlg").addEventListener("close", () => {
@@ -3337,6 +3381,7 @@ async function loadRemote(){
   if(myId){
     const ad=await sb().from("admins").select("user_id").eq("user_id",myId).maybeSingle();
     adminFlag=!!(ad.data);
+    if(window.AB_BB) AB_BB.onAuth();
     const seen=get("ab_msg_seen",0);
     const mc=await sb().from("messages").select("id",{count:"exact",head:true}).eq("recipient_id",myId).gt("created_at",new Date(seen).toISOString());
     if(mc.count>0) addNotification(`${nf(mc.count)} پیام جدید در آگهی‌های شما`);
@@ -3374,7 +3419,7 @@ async function initRemote(){
 
   sb().auth.onAuthStateChange((event, session) => {
     if (event === 'SIGNED_OUT') {
-      me = null; myId = null; adminFlag = false;
+      me = null; myId = null; adminFlag = false; if(window.AB_BB) AB_BB.onAuth();
       put("ab_sess", null); loadFavs(); draw();
       toast("از حساب خارج شدید.");
     } else if (event === 'TOKEN_REFRESHED' && session?.user) {
@@ -4248,7 +4293,7 @@ function renderActiveFilters(containerId, isWholesale) {
       const post = document.getElementById("header-post-btn");
       if (post) {
         const isW = currentAppTab === "wholesale";
-        post.textContent = isW ? t('postWholesale') : t('postRetail');
+        post.textContent = currentAppTab === "medical" ? t('postMed') : isW ? t('postWholesale') : t('postRetail');
       }
       
       document.querySelectorAll(".bnav-item").forEach(b => {
@@ -4256,6 +4301,7 @@ function renderActiveFilters(containerId, isWholesale) {
         if (!lbl) return;
         if (b.dataset.target === "retail") lbl.textContent = t('navRetail');
         if (b.dataset.target === "wholesale") lbl.textContent = t('navWholesale');
+        if (b.dataset.target === "medical") lbl.textContent = t('navMedical');
       });
 
       if (typeof draw === 'function') draw();

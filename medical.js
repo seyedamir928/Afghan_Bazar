@@ -309,6 +309,13 @@
   ];
 
   Object.assign(I.fa, {
+    navMedical: 'طبابت', postMed: '+ ثبت طبابت', medPill: '⚕️ بخش جداگانهٔ طبابت و صحت',
+    medHeroTitle: 'دوا، تجهیزات طبی و خدمات صحی،<br><em>جدا از بازار عمومی</em>',
+    medHeroDesc: 'دواخانه‌ها، شرکت‌های دوا، داکتران، کلینیک‌ها و تجهیزات طبی؛ با اطلاعات تخصصی هر دسته.',
+    medSearchPh: 'جستجو در دوا و تجهیزات طبی...', medModeRetail: 'پرچون (دوا و خدمات)', medModeWholesale: 'عمده (شرکت‌ها و تجار)',
+    medAllRetail: 'همه طبابت (پرچون)', medAllWholesale: 'همه طبابت (عمده)', medCountAds: 'آگهی طبی', medCountCats: 'دستهٔ طبی',
+    medEmptyTitle: 'هیچ آگهی طبی‌ای پیدا نشد', medEmptySub: 'فیلترها را تغییر دهید یا اولین آگهی طبی را ثبت کنید.',
+    medPostTitle: 'ثبت آگهی طبی (پرچون)', medPostTitleW: 'ثبت آگهی طبی (عمده)',
     medGroup: 'طبابت و صحت', medGroupSub: 'دوا، تجهیزات طبی، داکتران و خدمات صحی', medWholesaleGroup: 'طبابت و صحت (عمده)',
     medGroupBadge: 'طبابت', medGeneral: 'دسته‌های عمومی', medSpecSection: '⚕️ مشخصات تخصصی طبی', medReqMark: '(الزامی)',
     medNoticeGeneral: 'آگهی‌های طبی باید مطابق مقررات وزارت صحت عامه و ادارهٔ ملی غذا و دوا باشد. اطلاعات تخصصی را دقیق و کامل وارد کنید.',
@@ -319,6 +326,13 @@
     medSignupTitle: 'مشخصات تخصصی صحی', medProfileBadge: 'فعال صحی', medExpiryLabel: 'انقضا'
   });
   Object.assign(I.ps, {
+    navMedical: 'طبابت', postMed: '+ طبي اعلان', medPill: '⚕️ د طبابت او روغتیا جلا برخه',
+    medHeroTitle: 'درمل، طبي تجهیزات او روغتیايي خدمات،<br><em>له عمومي بازار جلا</em>',
+    medHeroDesc: 'درملتونونه، د درملو شرکتونه، ډاکټران، کلینیکونه او طبي تجهیزات؛ د هرې کټګورۍ تخصصي معلوماتو سره.',
+    medSearchPh: 'په درملو او طبي تجهیزاتو کې لټون...', medModeRetail: 'پرچون (درمل او خدمتونه)', medModeWholesale: 'عمده (شرکتونه او سوداګر)',
+    medAllRetail: 'ټوله طبابت (پرچون)', medAllWholesale: 'ټوله طبابت (عمده)', medCountAds: 'طبي اعلان', medCountCats: 'طبي کټګورۍ',
+    medEmptyTitle: 'هیڅ طبي اعلان ونه موندل شو', medEmptySub: 'فلټرونه بدل کړئ یا لومړی طبي اعلان ثبت کړئ.',
+    medPostTitle: 'طبي اعلان ثبتول (پرچون)', medPostTitleW: 'طبي اعلان ثبتول (عمده)',
     medGroup: 'طبابت او روغتیا', medGroupSub: 'درمل، طبي تجهیزات، ډاکټران او روغتیايي خدمات', medWholesaleGroup: 'طبابت او روغتیا (عمده)',
     medGroupBadge: 'طبابت', medGeneral: 'عمومي کټګورۍ', medSpecSection: '⚕️ تخصصي طبي ځانګړتیاوې', medReqMark: '(اړین)',
     medNoticeGeneral: 'طبي اعلانونه باید د عامې روغتیا وزارت او د خوړو او درملو ملي ادارې له مقرراتو سره سم وي. تخصصي معلومات دقیق ولیکئ.',
